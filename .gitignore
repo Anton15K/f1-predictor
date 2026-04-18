@@ -1,0 +1,40 @@
+# Historical dataset (re-source from Kaggle; see spec §5.6)
+F1 World Championship Archive/
+
+# External runtime dependency (clone separately: https://github.com/slowlydev/f1-dash)
+f1-dash/
+
+# Ephemeral / generated
+logs/
+storages/
+artifacts/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Virtual envs
+.venv/
+venv/
+env/
+
+# Model and data artifacts
+*.duckdb
+*.duckdb.wal
+*.lgb
+*.pkl
+*.joblib
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Secrets
+.env
+.env.local
