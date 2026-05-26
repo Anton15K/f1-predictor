@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>F1 Podium Predictor - Live Forecast</title>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg-color: #050508;
+      --card-bg: rgba(18, 18, 28, 0.65);
+      --card-border: rgba(255, 255, 255, 0.08);
+      --card-border-glow: rgba(225, 6, 0, 0.15);
+      --text-main: #f4f4f7;
+      --text-muted: #a1a1aa;
+      --primary-red: #e10600;
+      --primary-red-glow: rgba(225, 6, 0, 0.4);
+      --gold: #ffd700;
+      --silver: #c0c0c0;
+      --bronze: #cd7f32;
+      --font-display: 'Orbitron', sans-serif;
+      --font-body: 'Inter', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      font-family: var(--font-body);
+      min-height: 100vh;
+      overflow-x: hidden;
+      background-image: 
+        radial-gradient(circle at 10% 20%, rgba(225, 6, 0, 0.05) 0%, transparent 40%),
+        radial-gradient(circle at 90% 80%, rgba(0, 150, 255, 0.04) 0%, transparent 40%);
+      background-attachment: fixed;
+    }
+
+    /* Container */
+    .dashboard-container {
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Glassmorphic Cards */
+    .glass-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+      transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .glass-card:hover {
+      border-color: var(--card-border-glow);
+      box-shadow: 0 8px 32px 0 rgba(225, 6, 0, 0.05);
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+    }
+
+    .header-logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .header-logo h1 {
+      font-family: var(--font-display);
+      font-size: 1.8rem;
+      font-weight: 900;
+      letter-spacing: 1px;
+      background: linear-gradient(135deg, #fff 30%, var(--primary-red) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .header-logo span {
+      background: var(--primary-red);
+      color: #fff;
+      font-family: var(--font-display);
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    select, input, button {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--card-border);
+      color: var(--text-main);
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-family: var(--font-body);
+      font-size: 0.9rem;
+      outline: none;
+      transition: all 0.2s ease;
+    }
+
+    select:focus, input:focus {
+      border-color: var(--primary-red);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    button {
+      background: var(--primary-red);
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button:hover {
+      background: #ff0800;
+      box-shadow: 0 0 12px var(--primary-red-glow);
+    }
+
+    button:disabled {
+      background: #3f3f46;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    #stopBtn {
+      background: #3f3f46;
+    }
+    #stopBtn:hover {
+      background: #52525b;
+    }
+
+    /* Live Badge Overlay */
+    .status-banner {
+      width: 100%;
+      background: rgba(255, 170, 0, 0.1);
+      border: 1px solid rgba(255, 170, 0, 0.2);
+      border-radius: 8px;
+      padding: 10px 16px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #ffaa00;
+      box-shadow: 0 0 15px rgba(255, 170, 0, 0.1) inset;
+      animation: pulse-border 2s infinite ease-in-out;
+    }
+
+    @keyframes pulse-border {
+      0%, 100% { border-color: rgba(255, 170, 0, 0.2); }
+      50% { border-color: rgba(255, 170, 0, 0.6); }
+    }
+
+    /* Overview Stats Row */
+    .stats-summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 15px;
+    }
+
+    .stat-box {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stat-label {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      font-weight: 500;
+    }
+
+    .stat-value {
+      font-family: var(--font-display);
+      font-size: 1.8rem;
+      font-weight: 700;
+    }
+
+    .stat-value.digital {
+      color: var(--primary-red);
+      text-shadow: 0 0 8px rgba(225, 6, 0, 0.3);
+    }
+
+    /* Main Dashboard Layout Grid */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+
+    @media (min-width: 1024px) {
+      .dashboard-grid {
+        grid-template-columns: 1.8fr 1.2fr;
+      }
+    }
+
+    /* Podium visualizer */
+    .podium-section {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .podium-title {
+      font-family: var(--font-display);
+      font-size: 1.1rem;
+      letter-spacing: 0.5px;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .podium-container {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 15px;
+      align-items: flex-end;
+      min-height: 180px;
+      margin-top: 10px;
+    }
+
+    .podium-card {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 15px 10px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.3s ease;
+    }
+
+    .podium-card.p1 {
+      height: 180px;
+      border-color: rgba(255, 215, 0, 0.25);
+      box-shadow: 0 8px 24px rgba(255, 215, 0, 0.05);
+      order: 2;
+    }
+    .podium-card.p2 {
+      height: 150px;
+      border-color: rgba(192, 192, 192, 0.2);
+      box-shadow: 0 6px 20px rgba(192, 192, 192, 0.03);
+      order: 1;
+    }
+    .podium-card.p3 {
+      height: 135px;
+      border-color: rgba(205, 127, 50, 0.2);
+      box-shadow: 0 4px 15px rgba(205, 127, 50, 0.03);
+      order: 3;
+    }
+
+    .podium-card:hover {
+      transform: translateY(-5px);
+    }
+
+    .podium-card.p1:hover { border-color: var(--gold); }
+    .podium-card.p2:hover { border-color: var(--silver); }
+    .podium-card.p3:hover { border-color: var(--bronze); }
+
+    .podium-rank {
+      font-family: var(--font-display);
+      font-size: 1.5rem;
+      font-weight: 900;
+    }
+
+    .p1 .podium-rank { color: var(--gold); }
+    .p2 .podium-rank { color: var(--silver); }
+    .p3 .podium-rank { color: var(--bronze); }
+
+    .podium-driver {
+      font-weight: 700;
+      font-size: 1.1rem;
+      font-family: var(--font-display);
+    }
+
+    .podium-team {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .podium-prob {
+      font-family: var(--font-display);
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    /* Standing/Leaderboard Table */
+    .leaderboard-section {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .table-container {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    th, td {
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    th {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    td {
+      font-size: 0.9rem;
+      vertical-align: middle;
+    }
+
+    tr {
+      transition: background-color 0.2s ease;
+    }
+
+    tr:hover {
+      background-color: rgba(255, 255, 255, 0.02);
+    }
+
+    /* Driver name, badge, and info elements */
+    .td-position {
+      font-family: var(--font-display);
+      font-weight: 700;
+      width: 40px;
+    }
+
+    .td-number {
+      font-family: var(--font-display);
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      width: 45px;
+    }
+
+    .driver-name-block {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .driver-fullname {
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .driver-team-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .team-color-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* Probability bar styling */
+    .prob-cell {
+      width: 250px;
+    }
+
+    .prob-container {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .prob-bar-bg {
+      flex-grow: 1;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .prob-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--primary-red) 0%, #ff4c4c 100%);
+      border-radius: 4px;
+      width: 0%;
+      transition: width 0.4s cubic-bezier(0.1, 0.8, 0.2, 1);
+    }
+
+    .prob-percentage {
+      font-family: var(--font-display);
+      font-size: 0.9rem;
+      font-weight: 700;
+      width: 55px;
+      text-align: right;
+    }
+
+    /* DNF Row Style */
+    tr.dnf-row {
+      opacity: 0.45;
+    }
+
+    .dnf-badge {
+      background: rgba(255, 0, 0, 0.15);
+      color: #ff4c4c;
+      border: 1px solid rgba(255, 0, 0, 0.3);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      font-family: var(--font-display);
+      display: inline-block;
+    }
+
+    /* Chart section container */
+    .chart-section {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      height: 100%;
+    }
+
+    .chart-wrapper {
+      position: relative;
+      flex-grow: 1;
+      min-height: 350px;
+      width: 100%;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 768px) {
+      .podium-container {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+      .podium-card.p1, .podium-card.p2, .podium-card.p3 {
+        height: auto;
+        order: unset;
+        padding: 20px;
+      }
+      header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .controls {
+        width: 100%;
+      }
+      .controls select, .controls button {
+        flex-grow: 1;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="dashboard-container">
+    
+    <!-- Top Header Bar -->
+    <header class="glass-card">
+      <div class="header-logo">
+        <h1>F1 PODIUM PREDICTOR</h1>
+        <span>LIVE INFERENCE</span>
+      </div>
+      
+      <div class="controls">
+        <select id="yearSelect">
+          <option value="2022">2022 Season</option>
+          <option value="2021" selected>2021 Season</option>
+          <option value="2020">2020 Season</option>
+          <option value="2019">2019 Season</option>
+          <option value="2018">2018 Season</option>
+        </select>
+        
+        <select id="raceSelect">
+          <option value="" disabled selected>Loading races...</option>
+        </select>
+        
+        <button id="startBtn" disabled>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+          Start Replay
+        </button>
+        <button id="stopBtn" style="display: none;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16"></rect></svg>
+          Stop Replay
+        </button>
+      </div>
+    </header>
+
+    <!-- Safety Car Alert Banner -->
+    <div id="safetyCarBanner" class="status-banner">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+      SAFETY CAR / VSC DEPLOYED - RACE PACE REDUCED
+    </div>
+
+    <!-- Stats Summary Ribbon -->
+    <div class="stats-summary glass-card">
+      <div class="stat-box">
+        <span class="stat-label">Grand Prix</span>
+        <span id="statRaceName" class="stat-value">-</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Race Date</span>
+        <span id="statRaceDate" class="stat-value">-</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Current Progress</span>
+        <span id="statLap" class="stat-value digital">LAP 0 / -</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Live Connection</span>
+        <span id="statStatus" class="stat-value" style="color: var(--text-muted)">Offline</span>
+      </div>
+    </div>
+
+    <!-- Main Grid Content -->
+    <div class="dashboard-grid">
+      
+      <!-- Left Column: Standings and Podium -->
+      <div class="glass-card leaderboard-section">
+        <div class="podium-section">
+          <div class="podium-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="7"></circle><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline></svg>
+            Live Podium Forecast
+          </div>
+          <div class="podium-container" id="podiumContainer">
+            <!-- P2 Slot -->
+            <div class="podium-card p2" id="podium-2">
+              <div class="podium-rank">2nd</div>
+              <div class="podium-driver" id="podium-2-driver">-</div>
+              <div class="podium-team" id="podium-2-team">-</div>
+              <div class="podium-prob" id="podium-2-prob">0.0%</div>
+            </div>
+            <!-- P1 Slot -->
+            <div class="podium-card p1" id="podium-1">
+              <div class="podium-rank">1st</div>
+              <div class="podium-driver" id="podium-1-driver">-</div>
+              <div class="podium-team" id="podium-1-team">-</div>
+              <div class="podium-prob" id="podium-1-prob">0.0%</div>
+            </div>
+            <!-- P3 Slot -->
+            <div class="podium-card p3" id="podium-3">
+              <div class="podium-rank">3rd</div>
+              <div class="podium-driver" id="podium-3-driver">-</div>
+              <div class="podium-team" id="podium-3-team">-</div>
+              <div class="podium-prob" id="podium-3-prob">0.0%</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="podium-title" style="margin-top: 15px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+          Live Race Standings & Podium Probability
+        </div>
+
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Pos</th>
+                <th>No</th>
+                <th>Driver / Constructor</th>
+                <th>Pits</th>
+                <th>Stint Age</th>
+                <th>Last Lap</th>
+                <th class="prob-cell">Podium Probability</th>
+              </tr>
+            </thead>
+            <tbody id="standingsBody">
+              <tr>
+                <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 30px;">
+                  Select a race and click "Start Replay" to stream live forecasts
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Right Column: Probability Evolution Chart -->
+      <div class="glass-card chart-section">
+        <div class="podium-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"></path><path d="M18.7 8l-5.1 5.2-2.8-2.7L7 14.3"></path></svg>
+          Probability Evolution (Top 6)
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="evolutionChart"></canvas>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    // State Variables
+    let socket = null;
+    let chart = null;
+    let selectedRace = null;
+    let chartHistory = {}; // Key: driverCode, Value: { label, color, data: [ {x: lap, y: prob} ] }
+    let driverCodeToId = {}; // Map code/label to driverId
+    let totalRaceLaps = 50;
+
+    // Elements
+    const yearSelect = document.getElementById("yearSelect");
+    const raceSelect = document.getElementById("raceSelect");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const statRaceName = document.getElementById("statRaceName");
+    const statRaceDate = document.getElementById("statRaceDate");
+    const statLap = document.getElementById("statLap");
+    const statStatus = document.getElementById("statStatus");
+    const safetyCarBanner = document.getElementById("safetyCarBanner");
+    const standingsBody = document.getElementById("standingsBody");
+
+    // Load Races for selected year
+    async function loadRaces() {
+      const year = yearSelect.value;
+      raceSelect.innerHTML = '<option value="" disabled selected>Loading races...</option>';
+      startBtn.disabled = true;
+
+      try {
+        const response = await fetch(`/api/races?year=${year}`);
+        const races = await response.json();
+        
+        raceSelect.innerHTML = '';
+        if (races.length === 0) {
+          raceSelect.innerHTML = '<option value="" disabled>No races found</option>';
+          return;
+        }
+
+        races.forEach((race, idx) => {
+          const option = document.createElement("option");
+          option.value = race.raceId;
+          option.textContent = `Rd ${race.round}: ${race.name}`;
+          option.dataset.name = race.name;
+          option.dataset.date = race.date;
+          if (idx === 0) option.selected = true;
+          raceSelect.appendChild(option);
+        });
+
+        startBtn.disabled = false;
+        updateSelectedRaceInfo();
+      } catch (err) {
+        console.error("Error loading races:", err);
+        raceSelect.innerHTML = '<option value="" disabled>Error loading races</option>';
+      }
+    }
+
+    function updateSelectedRaceInfo() {
+      const selectedOption = raceSelect.options[raceSelect.selectedIndex];
+      if (selectedOption) {
+        selectedRace = {
+          id: selectedOption.value,
+          name: selectedOption.dataset.name,
+          date: selectedOption.dataset.date
+        };
+        statRaceName.textContent = selectedRace.name;
+        statRaceDate.textContent = selectedRace.date;
+      }
+    }
+
+    // Initialize Chart
+    function initChart() {
+      if (chart) {
+        chart.destroy();
+      }
+
+      const ctx = document.getElementById('evolutionChart').getContext('2d');
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          datasets: []
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: {
+            duration: 300
+          },
+          interaction: {
+            mode: 'index',
+            intersect: false
+          },
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: {
+                color: '#e4e4e7',
+                font: {
+                  family: 'Inter',
+                  weight: '500'
+                },
+                boxWidth: 12,
+                boxHeight: 12
+              }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(9, 9, 11, 0.95)',
+              titleColor: '#e4e4e7',
+              bodyColor: '#e4e4e7',
+              borderColor: 'rgba(255, 255, 255, 0.1)',
+              borderWidth: 1,
+              padding: 12,
+              callbacks: {
+                title: function(context) {
+                  return `Lap ${context[0].label}`;
+                },
+                label: function(context) {
+                  return ` ${context.dataset.label}: ${(context.raw.y * 100).toFixed(1)}%`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              type: 'linear',
+              ticks: {
+                color: '#a1a1aa',
+                precision: 0
+              },
+              grid: {
+                color: 'rgba(255, 255, 255, 0.03)'
+              },
+              title: {
+                display: true,
+                text: 'Lap',
+                color: '#a1a1aa',
+                font: {
+                  family: 'Inter'
+                }
+              }
+            },
+            y: {
+              min: 0,
+              max: 1.0,
+              ticks: {
+                color: '#a1a1aa',
+                callback: function(value) {
+                  return (value * 100) + '%';
+                }
+              },
+              grid: {
+                color: 'rgba(255, 255, 255, 0.05)'
+              },
+              title: {
+                display: true,
+                text: 'Podium Probability',
+                color: '#a1a1aa',
+                font: {
+                  family: 'Inter'
+                }
+              }
+            }
+          }
+        }
+      });
+      chartHistory = {};
+    }
+
+    // Format lap times
+    function formatMs(ms) {
+      if (!ms || isNaN(ms)) return "-";
+      const totalSeconds = ms / 1000;
+      const minutes = Math.floor(totalSeconds / 60);
+      const seconds = (totalSeconds % 60).toFixed(3);
+      if (minutes > 0) {
+        return `${minutes}:${seconds.padStart(6, '0')}`;
+      }
+      return `${seconds}s`;
+    }
+
+    function formatGap(ms) {
+      if (ms === undefined || ms === null || isNaN(ms)) return "";
+      if (ms === 0) return "Leader";
+      return `+${(ms / 1000).toFixed(3)}s`;
+    }
+
+    // Process WebSocket messages
+    function handleWebSocketMessage(event) {
+      const data = JSON.parse(event.data);
+
+      if (data.error) {
+        console.error("Server error:", data.error);
+        statStatus.textContent = "Error";
+        statStatus.style.color = "#ef4444";
+        stopReplay();
+        alert("Replay error: " + data.error);
+        return;
+      }
+
+      const lap = data.lap;
+      const probs = data.probs || {};
+      const positions = data.positions || [];
+
+      // Update lap status
+      if (positions.length > 0 && positions[0].laps) {
+        // Guess total laps from state or default
+        statLap.textContent = `LAP ${lap} / ${totalRaceLaps}`;
+      } else {
+        statLap.textContent = `LAP ${lap}`;
+      }
+
+      // Check Safety Car
+      let anySafetyCar = false;
+      positions.forEach(car => {
+        if (car.safety_car_flag) anySafetyCar = true;
+      });
+      if (anySafetyCar) {
+        safetyCarBanner.style.display = "flex";
+      } else {
+        safetyCarBanner.style.display = "none";
+      }
+
+      // Update Standings and track top 3 for podium
+      standingsBody.innerHTML = "";
+      
+      // We will sort positions by position
+      positions.sort((a, b) => {
+        const posA = a.position !== null && a.position !== undefined ? a.position : 99;
+        const posB = b.position !== null && b.position !== undefined ? b.position : 99;
+        return posA - posB;
+      });
+
+      const topThree = [];
+
+      positions.forEach((car) => {
+        const dId = car.driverId;
+        const prob = probs[String(dId)] || 0.0;
+        const shortName = car.short_name || String(car.nr);
+        const fullName = `${car.name} ${car.family_name}`;
+        
+        // Save mapping
+        driverCodeToId[shortName] = dId;
+
+        // Keep track of top 3 in probability or position?
+        // Let's identify the top 3 by predicted probability
+        topThree.push({
+          shortName: shortName,
+          fullName: fullName,
+          team: car.team,
+          prob: prob,
+          color: car.team_color
+        });
+
+        // Add to leaderboard table
+        const row = document.createElement("tr");
+        if (car.is_retired) {
+          row.classList.add("dnf-row");
+        }
+
+        const formattedLastLap = formatMs(car.last_laptime_ms);
+        const gapStr = formatGap(car.leader_gap_ms);
+
+        row.innerHTML = `
+          <td class="td-position">${car.is_retired ? '<span class="dnf-badge">DNF</span>' : car.position || '-'}</td>
+          <td class="td-number">${car.nr}</td>
+          <td>
+            <div class="driver-name-block">
+              <span class="driver-fullname">${fullName} <strong style="color: ${car.team_color}">${shortName}</strong></span>
+              <div class="driver-team-row">
+                <span class="team-color-dot" style="background-color: ${car.team_color}"></span>
+                <span>${car.team}</span>
+              </div>
+            </div>
+          </td>
+          <td>${car.pit_stops_so_far}</td>
+          <td>${car.is_retired ? '-' : car.stint_age_laps}</td>
+          <td>
+            <div style="font-family: var(--font-display)">
+              ${formattedLastLap}
+              ${gapStr ? `<div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">${gapStr}</div>` : ''}
+            </div>
+          </td>
+          <td class="prob-cell">
+            <div class="prob-container">
+              <div class="prob-bar-bg">
+                <div class="prob-bar-fill" style="width: ${prob * 100}%; background: linear-gradient(90deg, ${car.team_color} 0%, #ffffff 200%)"></div>
+              </div>
+              <span class="prob-percentage">${(prob * 100).toFixed(1)}%</span>
+            </div>
+          </td>
+        `;
+        standingsBody.appendChild(row);
+
+        // Update Chart History
+        if (shortName && !car.is_retired) {
+          if (!chartHistory[shortName]) {
+            chartHistory[shortName] = {
+              label: shortName,
+              borderColor: car.team_color || '#cccccc',
+              backgroundColor: (car.team_color || '#cccccc') + '22',
+              borderWidth: 2,
+              pointRadius: 1,
+              data: []
+            };
+          }
+          // Only append if it's a new lap
+          const historyData = chartHistory[shortName].data;
+          if (historyData.length === 0 || historyData[historyData.length - 1].x < lap) {
+            historyData.push({ x: lap, y: prob });
+          } else if (historyData[historyData.length - 1].x === lap) {
+            historyData[historyData.length - 1].y = prob;
+          }
+        }
+      });
+
+      // Update Podium Cards (Top 3 by Probability)
+      // Sort topThree by probability descending
+      topThree.sort((a, b) => b.prob - a.prob);
+
+      // Populate P1, P2, P3 cards
+      for (let i = 1; i <= 3; i++) {
+        const item = topThree[i - 1];
+        const driverEl = document.getElementById(`podium-${i}-driver`);
+        const teamEl = document.getElementById(`podium-${i}-team`);
+        const probEl = document.getElementById(`podium-${i}-prob`);
+        const cardEl = document.getElementById(`podium-${i}`);
+
+        if (item) {
+          driverEl.textContent = item.fullName;
+          teamEl.textContent = item.team;
+          probEl.textContent = `${(item.prob * 100).toFixed(1)}%`;
+          driverEl.style.color = '#ffffff';
+          // Subtle glow
+          cardEl.style.borderColor = item.color + '44';
+        } else {
+          driverEl.textContent = "-";
+          teamEl.textContent = "-";
+          probEl.textContent = "0.0%";
+          cardEl.style.borderColor = 'var(--card-border)';
+        }
+      }
+
+      // Update Chart with Top 6 drivers by latest probability
+      const activeDatasets = [];
+      const sortedActiveCodes = Object.keys(chartHistory).sort((a, b) => {
+        const aHistory = chartHistory[a].data;
+        const bHistory = chartHistory[b].data;
+        const aVal = aHistory.length > 0 ? aHistory[aHistory.length - 1].y : 0;
+        const bVal = bHistory.length > 0 ? bHistory[bHistory.length - 1].y : 0;
+        return bVal - aVal; // Descending
+      });
+
+      // Take top 6
+      const displayCodes = sortedActiveCodes.slice(0, 6);
+      displayCodes.forEach((code) => {
+        activeDatasets.push(chartHistory[code]);
+      });
+
+      chart.data.datasets = activeDatasets;
+      chart.update();
+    }
+
+    // Toggle Replay connection
+    async function startReplay() {
+      if (!selectedRace) return;
+      
+      initChart();
+      standingsBody.innerHTML = `
+        <tr>
+          <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 30px;">
+            Connecting to prediction WebSocket and initializing pre-race form...
+          </td>
+        </tr>
+      `;
+
+      // Fetch pre-race predictions to estimate race duration and load initial layout
+      try {
+        const preRes = await fetch(`/api/predict/prerace?race_id=${selectedRace.id}`);
+        const preData = await preRes.json();
+        // preData.probs contains pre-race probabilities
+        // Let's populate the table initially with grid positions
+      } catch (err) {
+        console.error("Could not load pre-race forecast:", err);
+      }
+
+      // Open WebSocket
+      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const wsUrl = `${protocol}//${window.location.host}/ws/live?race_id=${selectedRace.id}`;
+      
+      socket = new WebSocket(wsUrl);
+
+      socket.onopen = () => {
+        statStatus.textContent = "Replaying";
+        statStatus.style.color = "#22c55e"; // Green
+        startBtn.style.display = "none";
+        stopBtn.style.display = "flex";
+        yearSelect.disabled = true;
+        raceSelect.disabled = true;
+      };
+
+      socket.onmessage = handleWebSocketMessage;
+
+      socket.onclose = (event) => {
+        console.log("WebSocket closed", event);
+        stopReplay();
+      };
+
+      socket.onerror = (err) => {
+        console.error("WebSocket error", err);
+        stopReplay();
+      };
+    }
+
+    function stopReplay() {
+      if (socket) {
+        socket.close();
+        socket = null;
+      }
+      statStatus.textContent = "Offline";
+      statStatus.style.color = "var(--text-muted)";
+      startBtn.style.display = "flex";
+      stopBtn.style.display = "none";
+      yearSelect.disabled = false;
+      raceSelect.disabled = false;
+    }
+
+    // Event Listeners
+    yearSelect.addEventListener("change", loadRaces);
+    raceSelect.addEventListener("change", updateSelectedRaceInfo);
+    startBtn.addEventListener("click", startReplay);
+    stopBtn.addEventListener("click", stopReplay);
+
+    // Initial load
+    window.addEventListener("DOMContentLoaded", () => {
+      loadRaces();
+      initChart();
+    });
+  </script>
+</body>
+</html>
