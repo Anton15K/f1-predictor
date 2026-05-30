@@ -63,7 +63,10 @@ def podium_rate_by_grid(con, year_start: int = None, year_end: int = None):
 def dnf_rate_by_year(con):
     df = con.execute(
         """
-        SELECT r.year, AVG(CASE WHEN res.statusId != 1 THEN 1.0 ELSE 0.0 END) AS dnf_rate
+        SELECT r.year, 
+               AVG(CASE WHEN res.statusId NOT IN (
+                   SELECT statusId FROM status WHERE status = 'Finished' OR status LIKE '+%'
+               ) THEN 1.0 ELSE 0.0 END) AS dnf_rate
         FROM results res JOIN races r USING (raceId)
         WHERE r.year >= 2014
         GROUP BY r.year ORDER BY r.year

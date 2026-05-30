@@ -52,3 +52,15 @@ def test_inrace_prediction_at_halfway(bundle, ingested_duckdb):
     assert isinstance(out, dict) and len(out) >= 10
     assert all(0 <= v <= 1 for v in out.values())
     assert abs(sum(out.values()) - 3.0) < 1e-4
+
+
+def test_renormalize_short_circuit_three_or_fewer_active():
+    # 3 active drivers out of 5 total
+    probs = {1: 0.5, 2: 0.3, 3: 0.1, 4: 0.0, 5: 0.0}
+    out = renormalize_to_podium(probs)
+    assert out == {1: 1.0, 2: 1.0, 3: 1.0, 4: 0.0, 5: 0.0}
+
+    # 2 active drivers out of 4 total
+    probs = {1: 0.5, 2: 0.0, 3: 0.2, 4: 0.0}
+    out = renormalize_to_podium(probs)
+    assert out == {1: 1.0, 2: 0.0, 3: 1.0, 4: 0.0}

@@ -50,11 +50,13 @@ def renormalize_to_podium(probs: dict[int, float], max_iters: int = 15, tol: flo
     if not probs:
         return probs
 
+    active_ids = [k for k, v in probs.items() if v > 0.0]
+    if len(active_ids) <= 3:
+        return {k: (1.0 if k in active_ids else 0.0) for k in probs}
+
     ids = list(probs.keys())
     p = np.array([probs[i] for i in ids], dtype=float)
     n = len(p)
-    if n <= 3:
-        return {k: 1.0 for k in probs}
 
     if p.sum() == 0:
         p = np.full(n, 3.0 / n)
