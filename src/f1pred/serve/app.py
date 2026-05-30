@@ -14,7 +14,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -30,9 +31,18 @@ def _db_path() -> Path:
     return Path(env) if env else DEFAULT_DB_PATH
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        app.state.bundle = ModelBundle.load(Path("artifacts/models"))
+    except FileNotFoundError as e:
+        # Just raise or log, but tests shouldn't crash during import
+        raise RuntimeError("Server failed to start: Models not trained.") from e
+    yield
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="f1-predictor")
-    bundle = ModelBundle.load(Path("artifacts/models"))
+    app = FastAPI(title="f1-predictor", lifespan=lifespan)
 
     @app.get("/api/health")
     async def health() -> dict:
@@ -52,9 +62,9 @@ def create_app() -> FastAPI:
         return rows
 
     @app.get("/api/predict/prerace")
-    async def prerace(race_id: int) -> JSONResponse:
+    async def prerace(race_id: int, request: Request) -> JSONResponse:
         with get_conn(_db_path()) as con:
-            probs = predict_podium_prerace(bundle, con, race_id)
+            probs = predict_podium_prerace(request.app.state.bundle, con, race_id)
         # Fetch driver details for labels
         with get_conn(_db_path()) as con:
             drivers = con.execute(
@@ -78,7 +88,7 @@ def create_app() -> FastAPI:
         try:
             await run_live_loop(
                 ws=ws,
-                bundle=bundle,
+                bundle=ws.app.state.bundle,
                 db_path=_db_path(),
                 race_id_param=race_id_param,
             )
