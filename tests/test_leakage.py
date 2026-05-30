@@ -18,13 +18,6 @@ from f1pred.data.db import get_conn
 from f1pred.features.in_race import build_inrace_snapshot, IN_RACE_FEATURES
 
 
-@pytest.fixture(scope="module")
-def mutable_db(ingested_duckdb, tmp_path_factory) -> Path:
-    dst = tmp_path_factory.mktemp("mutable_db") / "f1.duckdb"
-    shutil.copy(ingested_duckdb, dst)
-    return dst
-
-
 def _sample_cases(path: Path, n: int) -> list[tuple[int, int]]:
     con = duckdb.connect(str(path), read_only=True)
     try:
@@ -38,14 +31,18 @@ def _sample_cases(path: Path, n: int) -> list[tuple[int, int]]:
     return [(rid, rng.choice([5, 10, 20, 30, 40])) for rid in race_ids]
 
 
-def test_no_future_lap_times_affect_snapshot(mutable_db):
-    cases = _sample_cases(mutable_db, n=5)
-    for race_id, lap in cases:
-        with get_conn(mutable_db) as con:
+def test_no_future_lap_times_affect_snapshot(ingested_duckdb, tmp_path_factory):
+    cases = _sample_cases(ingested_duckdb, n=5)
+    for i, (race_id, lap) in enumerate(cases):
+        case_db_dir = tmp_path_factory.mktemp(f"mutable_db_case_{i}")
+        case_db = case_db_dir / "f1.duckdb"
+        shutil.copy(ingested_duckdb, case_db)
+
+        with get_conn(case_db) as con:
             baseline = build_inrace_snapshot(con, race_id, lap)
 
         # Corrupt future laps in the mutable DB
-        con2 = duckdb.connect(str(mutable_db))
+        con2 = duckdb.connect(str(case_db))
         try:
             con2.execute(
                 "UPDATE lap_times SET milliseconds = milliseconds * 100 WHERE raceId = ? AND lap > ?",
@@ -58,7 +55,7 @@ def test_no_future_lap_times_affect_snapshot(mutable_db):
         finally:
             con2.close()
 
-        with get_conn(mutable_db) as con:
+        with get_conn(case_db) as con:
             mutated = build_inrace_snapshot(con, race_id, lap)
 
         for col in IN_RACE_FEATURES:
@@ -70,16 +67,6 @@ def test_no_future_lap_times_affect_snapshot(mutable_db):
                 np.nan_to_num(a)[mask], np.nan_to_num(b)[mask],
                 err_msg=f"leakage in {col} for race={race_id} lap={lap}",
             )
-
-        # Reset the mutable DB for the next iteration (re-copy from original)
-        # Wait, instead of re-copying (which is slow), let's just let it run. But we did an UPDATE and DELETE in place.
-        # It's cleaner to reset or copy at the start of each iteration.
-        # Since the database is copied in the fixture, we can copy inside the loop:
-        # Actually, let's copy a clean one inside the loop if we modify it.
-        # But we only mutate future laps for the *current* race_id, and each case is a different race_id.
-        # So we don't interfere with other cases! However, just to be extremely robust, we can run against different races.
-        # But wait! If we do it for the same race but different laps, we might interfere. Here, _sample_cases returns
-        # n different race_ids, so there's no overlap in raceId. It is safe!
 
 
 def test_no_future_races_affect_rolling_form(ingested_duckdb, tmp_path_factory):
